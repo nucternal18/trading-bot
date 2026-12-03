@@ -1,0 +1,44 @@
+# Secrets & env
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/
+*.swp
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+
+# Node
+node_modules/
+dist/
+build/
+.next/
+
+# Data / logs (trading data, backtests)
+logs/
+*.log
+data/raw/
+backtests/output/
+
+# MT5 build artefacts & generated secrets
+*.ex5
+*.ex4
+config/licence.json
+mql5/Include/DrForex/Adapters/Licence.generated.mqh
+tester/output/
+*.htm.tester
+# Python tools
+tools/.venv/
