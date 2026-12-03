@@ -1,4 +1,4 @@
-# drforex-trading-bot
+# trading-bot
 
 A MetaTrader 5 Expert Advisor (EA) that automates a simplified version of Giovanni ("Dr Forex")'s method: H4 structural trend → Fibonacci Golden zone → slow retracement → M15 shift in momentum.
 
