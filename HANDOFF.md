@@ -12,7 +12,7 @@
 | Discovery interview | 18 decisions resolved with the owner (Adewoyin). Results in [docs/discovery-notes.md](docs/discovery-notes.md) |
 | Strategy extraction | Giovanni's rules quoted from the lesson transcripts in [docs/strategy-source-notes.md](docs/strategy-source-notes.md) |
 | Planning docs | PRD, TRD, ARCHITECTURE, BACKEND_SCHEMA, APP_FLOW, UI_UX_BRIEF, 15 ADRs, IMPLEMENTATION_PLAN, ROADMAP, README, CHANGELOG. Committed in `750cbe9` |
-| T-001 guide | [docs/setup/windows-vm-mt5.md](docs/setup/windows-vm-mt5.md): written, **not committed yet** |
+| T-001 guide | [docs/setup/windows-vm-mt5.md](docs/setup/windows-vm-mt5.md): committed in `aec7ddc` |
 | Repo | `main` only, pushed to `origin` = `github.com/nucternal18/trading-bot`. The owner renamed the README title to `trading-bot` in `4dfe132`. The local folder is still `drforex-trading-bot` |
 
 **In progress:** T-001, which the owner is doing manually by following the guide. **Nothing is installed yet**: the Mac (Apple M5, 24 GB RAM) has no hypervisor.
@@ -86,7 +86,4 @@
 
 ## 7. Uncommitted changes
 
-- `docs/setup/windows-vm-mt5.md` (new)
-- `HANDOFF.md` (this file, new)
-
-Suggested commit: `docs: add T-001 Windows VM setup guide and session handoff`.
+None. Everything is committed and pushed to `origin/main`. Latest content commit: `aec7ddc` (T-001 guide + this handoff).
