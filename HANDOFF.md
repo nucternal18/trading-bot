@@ -44,7 +44,7 @@ What the owner has done so far in the VM:
 1. **Owner:** follow the guide from §1 (check the Proxmox VM settings, especially CPU type `host`) through §4: the MT5 portable install, the pull-only clone plus junctions, and SSH reachable as `ssh drfx-vm`.
 2. **Claude:** once `ssh drfx-vm "hostname"` works, take over §5 (remote compile, then push → pull → compile end to end) and §7 (the 3× determinism backtest from the Mac). Then fill in `docs/env.md` (§9 template) and close OQ5. Watch for the unverified risk in §7b: a tester launched over SSH may not run, and the fallback is a Scheduled Task.
 3. ~~**Claude:** T-002~~ done. `tools/` and `.github/workflows/` are left to T-004 and T-005.
-4. **Claude:** T-003 (MQL5 assertion library + `RunTests.mq5`) and T-004 (Python `tools/` with uv).
+4. **Claude:** T-003 (MQL5 assertion library + `RunTests.mq5`). T-004 is done (2026-12-06) on `feat/t004-python-tools`: 29 tests, ruff and strict mypy clean. Run `cd tools && uv sync && uv run pytest`.
 5. **Owner, in parallel:** T-007 (Ultima Markets demo + FTMO free trial; record server timezone, symbol suffixes, how far back tick history goes) and T-056 (book Giovanni's Elliott Wave session).
 6. **Branches:** `staging` was recreated from `main` on 2026-12-06 and pushed. The work is stacked: `staging` ← `docs/t001-proxmox-vm` ← `feat/t002-repo-layout`. The owner decides when to push and merge.
 
@@ -67,6 +67,11 @@ What the owner has done so far in the VM:
   - Entry: the conservative 2-highs-2-lows shift on M15. Mode A (market) is the default; mode B (limit) is selectable. No entry beyond the 0.5 level.
   - Exits and risk: SL below Fib 1, TP1 at Fib 0, 1% risk per trade.
   - Elliott Wave runs in **shadow mode only**.
+- **T-004 notes:**
+  - `tools/drfx_tools/journal/models_v1.py` is generated. Regenerate it with `uv run python -m drfx_tools.journal.codegen`; `test_codegen.py` fails if it's out of date.
+  - The generator always formats inside `tools/`, because ruff reads its line length from the nearest `pyproject.toml`.
+  - `nullableServerTime` in the schema was rewritten as `type: [string, null]` + `pattern`. It means the same thing, but generates a plain field.
+  - The fixture `tools/tests/fixtures/journal_v1_example.csv` uses fake values (login `10000001`).
 - **Journal schema draft decisions (T-002), to confirm:**
   - The anchor columns are `p1..p4` (LONG: L1,H1,L2,H2; SHORT: H1,L1,H2,L2), following the `STrend` draft in BACKEND_SCHEMA §9, instead of `l1..h2`.
   - `RECOVERED` was added to the event enum, following APP_FLOW §4.2.
