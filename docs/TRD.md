@@ -178,7 +178,8 @@ v1 controls:
 
 - OQ2/OQ3 — server timezone, symbol suffixes and EA rules for Ultima Markets and FTMO.
 - OQ4 — headless MetaEditor compile and MQL5 test execution in GitHub Actions.
-- OQ5 — Strategy Tester reliability and determinism on the Proxmox Windows VM, including when launched over SSH.
+- ~~OQ5 — Strategy Tester reliability and determinism on the Proxmox Windows VM~~ — resolved 2026-12-06 ([env.md](env.md)).
+- OQ11 — the tester `Report=` file isn't saved in `/config` runs on build 6380; the gate evaluator may need EA-written results instead.
 - OQ6 — `SendMail` availability/limits on MetaQuotes VPS.
 - Historical news source for backtests (export from MQL5 Calendar via a live-terminal script vs third-party dataset) — licence/terms to check.
 - Cross-chart exposure coordination mechanism: terminal global variables vs counting open positions by magic-number prefix (prefer the latter — stateless).

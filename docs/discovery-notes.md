@@ -112,9 +112,10 @@
 - OQ2. **Ultima Markets:** regulatory entity serving UK/Italy clients; real-tick history quality/depth back to 2020; server timezone; symbol suffixes; account type (hedging/netting); commission model.
 - OQ3. **FTMO:** current rules for EAs (allowed behaviours, news-trading restrictions, weekend holding, minimum trading days); FTMO MT5 server timezone.
 - OQ4. Can MetaEditor compile headless on a GitHub Actions Windows runner? (spike)
-- OQ5. Does the MT5 Strategy Tester run reliably and deterministically on the Proxmox Windows VM for 6-year real-tick runs, including when launched over SSH? *(Narrowed 2026-12-06: the VM is x86_64, so the ARM-emulation concern no longer applies.)*
+- ~~OQ5. Does the MT5 Strategy Tester run reliably and deterministically on the Proxmox Windows VM for 6-year real-tick runs, including when launched over SSH?~~ **Resolved 2026-12-06:** yes for a 1-year run. Three runs were identical event for event, launching over SSH works, and the 30-pass optimisation was clean. See [env.md](env.md). A 6-year run is still to be timed when T-050 exists.
 - OQ6. Does MT5 `SendMail` work from the MetaQuotes VPS, and what are its body-size limits? (v1.1)
 - OQ7. Does EURUSD alone yield ≥ 100 qualifying trades 2020–2026? If not: pool symbols or extend history.
 - OQ8. Is "Simo" in the team meeting notes Simona (the student)?
 - OQ9. Does Giovanni accept assumption A2 (exact momentum-shift sequence) and A1 (body-touch definition)?
 - OQ10. IP/licensing agreement between Adewoyin and Giovanni for the strategy (required before Phase 3).
+- OQ11. MT5 build 6380 doesn't save the `Report=` file in `/config` tester runs ([env.md, Known issues](env.md#known-issues)). Does a later build fix it? If not, T-051 works from EA-written output (journal CSV + `OnTester()` summary) and the tester agent log. Decide before T-050/T-051.

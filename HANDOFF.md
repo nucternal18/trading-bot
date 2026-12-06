@@ -34,7 +34,10 @@ What the owner has done so far in the VM:
 | §4 SSH over Tailscale | ✅ Key-only (only `publickey` is offered). The firewall rule allows only the Mac's Tailscale IP. Port 22 times out on the VM's LAN IP and succeeds over Tailscale. `LogLevel` is back to `INFO`. The key passphrase is in the macOS Keychain |
 | §5 step 1 compile over SSH | ✅ `0 errors, 0 warnings`, `cpu='X64 Regular'`. UTF-8/LF source also verified |
 | §5 step 2 push → pull → compile | ✅ The VM pulled `feat/t002-repo-layout` (`7a2dd4f`). A file compiled through the junction with 0 errors, and its `.ex5` was ignored by git. Push from the VM is refused. **The VM clone is now on `feat/t002-repo-layout`** |
-| §6 tick history, §7 3× determinism | ⏳ MT5 was running in the VM at 15:45; it must be closed for `/config` runs. Needs the Ultima demo login (T-007) |
+| §6 tick history | ✅ On MetaQuotes-Demo (EURUSD 2024–2026, `Bases` 762 MB). ⏳ **Ultima isn't logged in.** The owner thought it was, but every terminal log shows only `MetaQuotes-Demo`. Ultima facts (OQ2) are still open |
+| §7 3× determinism + optimisation | ✅ **OQ5 closed.** 3 identical runs (664 deals, hash `721A287230700955`, 9438.51 USD), about 14 s each. 30-pass optimisation on 4 agents in 48 s. The tester launches over SSH, so no Scheduled Task. ⚠️ `Report=` saves no file on build 6380 (new **OQ11**) |
+| §8 snapshot | ⏳ Owner. First switch the Proxmox CPU type to `host` (Windows reports "QEMU Virtual CPU 2.5+"), and let Claude re-run `C:\MT5\smoke-3x.ps1` as the new baseline |
+| §9 `docs/env.md` | ✅ Written. Proxmox version, VMID and storage still to fill in (owner) |
 
 ## 2. Next actions (in order)
 
@@ -105,7 +108,8 @@ What the owner has done so far in the VM:
 | OQ2 | Ultima Markets: regulator, tick depth, server timezone, suffixes | T-032, T-050 |
 | OQ3 | FTMO EA rules, how daily loss is calculated | T-061 |
 | OQ4 | Headless MetaEditor compile in GitHub Actions | T-005/T-006 |
-| OQ5 | MT5 Strategy Tester reliability and determinism on the Proxmox VM, including when launched over SSH (the ARM concern no longer applies) | **T-001 (now)** |
+| ~~OQ5~~ | ~~Strategy Tester reliability~~: resolved 2026-12-06, see `docs/env.md` | — |
+| OQ11 | Tester `Report=` file not saved in `/config` runs (build 6380) | T-050/T-051 evaluator design |
 | OQ6 | `SendMail` from the MetaQuotes VPS | v1.1 |
 | OQ7 | At least 100 EURUSD trades between 2020 and 2026? | T-055 |
 | OQ8 | Is "Simo" in the meeting notes Simona? | — |

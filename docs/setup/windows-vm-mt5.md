@@ -298,7 +298,9 @@ done
 ```
 > MT5 must be **closed** before each run. A running portable instance takes over the `/config` launch.
 
-> ⚠️ **Unverified:** a terminal started over SSH runs in a non-interactive session with no desktop. MT5 may not start the tester this way. If the runs hang or exit with no report, the fallback is a Windows Scheduled Task set to *run only when the user is logged on*, which Claude triggers with `schtasks /run` over SSH. The VM then needs an auto-logon user (record that in `docs/env.md`).
+> ✅ **Verified 2026-12-06:** the tester runs fine when launched over SSH, so no Scheduled Task is needed.
+>
+> ⚠️ **The `Report=` file is never written on build 6380**, whatever the path or encoding, and even from the desktop session ([env.md, Known issues](../env.md#known-issues)). Compare runs using the **tester agent log** instead: `MQL5\..\Tester\Agent-127.0.0.1-3000\logs\<date>.log`. `C:\MT5\smoke-3x.ps1` hashes every simulated-time line (orders and deals) for each run and records the final balance.
 
 ### 7c. Pass criteria
 
