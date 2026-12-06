@@ -1,6 +1,6 @@
 # T-001: Windows VM + MetaTrader 5 dev environment
 
-Task [T-001](../IMPLEMENTATION_PLAN.md#m0-foundations) · Decisions [ADR-0012](../adr/0012-dev-environment-and-ci.md), [ADR-0016](../adr/0016-proxmox-vm-git-sync-ssh-only.md) · Closes [OQ5](../discovery-notes.md#open-questions) when complete.
+Task [T-001](../IMPLEMENTATION_PLAN.md#m0-foundations) · Decisions [ADR-0012](../adr/0012-dev-environment-and-ci.md), [ADR-0016](../adr/0016-proxmox-vm-git-sync-ssh-only.md), [ADR-0017](../adr/0017-ssh-over-tailscale.md) · Closes [OQ5](../discovery-notes.md#open-questions) when complete.
 
 **Goal:** a Windows VM on the owner's **Proxmox** server that runs MT5, MetaEditor and the Strategy Tester. The VM has its own **pull-only** clone of the repo, linked into the terminal with directory junctions. Claude Code on the Mac compiles and runs backtests in it **over SSH only**.
 
@@ -10,7 +10,7 @@ Mac (only place code is written) ──git push──▶ GitHub ──git pull -
                                                                                    │ junctions
                                                                                    ▼
                                                                    C:\MT5\DrForex-Dev\MQL5\…\DrForex
-Mac ──ssh drfx-vm──▶ pull, compile, run tester, read logs/reports
+Mac ──ssh drfx-vm (Tailscale only)──▶ pull, compile, run tester, read logs/reports
 ```
 
 **Definition of done:**
@@ -33,7 +33,7 @@ Estimated time remaining: 2–3 hours, mostly tick downloads.
 | Hypervisor | **Proxmox VE** on the owner's server, **x86_64**. MT5 runs natively with no emulation |
 | Guest OS | Windows (x64). Record the edition and build in `docs/env.md` |
 | VM resources | Suggested at least 6 vCPU, 12 GB RAM, 160 GB disk. Tick history for 5 pairs from 2020 can take tens of GB *(estimate)* |
-| Network | Proxmox bridge on the home LAN. The Mac reaches the VM's SSH port over the LAN |
+| Network | Proxmox bridge on the home LAN for internet access. The Mac reaches the VM's SSH **only over Tailscale** ([ADR-0017](../adr/0017-ssh-over-tailscale.md)) |
 | Claude Code | Installed in the VM, but **not used** for this project. Everything runs over SSH from the Mac ([§10](#10-claude-code-on-the-vm)) |
 
 **Use demo accounts only on this VM.** Live or FTMO credentials never go into the dev VM.
@@ -50,7 +50,7 @@ The VM is already running. Check these settings, since they affect tester speed 
 | Disk/NIC | VirtIO SCSI + VirtIO net, with VirtIO drivers installed | Tick files are large and I/O-heavy |
 | QEMU guest agent | Enabled in Proxmox, `qemu-ga` installed in Windows | Clean shutdown, IP shown in the Proxmox UI |
 | Disk storage | Something that supports snapshots (LVM-thin, ZFS or qcow2) | Needed for [§8](#8-snapshot) |
-| IP address | A DHCP reservation on the router | The Mac's `~/.ssh/config` and the firewall rule rely on fixed IPs |
+| IP address | No reservation needed | SSH uses the fixed Tailscale addresses (§4) |
 
 Changing the CPU type needs a VM shutdown. Do it before running the backtests in §7, so the baseline timings are measured on the final configuration.
 
@@ -111,8 +111,11 @@ cd C:\devprojects\trading-bot
 git config --local remote.origin.pushurl DISABLED-pull-only-clone   # any push now fails
 git config --local pull.ff only                                     # never create merge commits here
 git config --local core.autocrlf false                              # .gitattributes (T-002) decides line endings
+git restore .                                                       # re-check out with LF (see below)
+git status --short                                                  # must be empty
 git remote -v                                                       # the push line must show DISABLED-pull-only-clone
 ```
+Git for Windows sets `core.autocrlf=true` system-wide, so the first clone gets CRLF line endings. After switching it off for this repo, every file shows as modified until `git restore .` checks them out again with LF. Run `git diff --ignore-cr-at-eol --stat` first: if it's empty, the only differences are line endings and the restore is safe. *(Seen on 2026-12-06.)*
 
 ### 3b. Create the source folders (if T-002 isn't done yet)
 
@@ -149,52 +152,82 @@ The end-to-end check (pushed from the Mac, then pulled and compiled) happens in 
 
 ---
 
-## 4. Turn on SSH so Claude Code on the Mac can drive the VM
+## 4. Turn on SSH, reachable only over Tailscale
 
-This is the **only** way Claude works with the VM ([§10](#10-claude-code-on-the-vm)).
+SSH from the Mac is the **only** way Claude works with the VM ([§10](#10-claude-code-on-the-vm)). Under [ADR-0017](../adr/0017-ssh-over-tailscale.md), the SSH port is reachable **only over the Tailscale network, and only from the Mac**. Nothing is open on the home LAN.
 
-### 4a. In the VM (Administrator PowerShell)
+As far as we know, Tailscale's own SSH server doesn't support Windows, so the VM runs Windows OpenSSH, restricted to the Mac's Tailscale address. *Unverified: re-check against Tailscale's docs.*
+
+### 4a. Tailscale on both machines
+1. Install Tailscale on the **Mac** and in the **VM**, and sign in to the same tailnet. The tailnet account needs MFA.
+2. On the Mac: `tailscale ip -4` → note the Mac's `100.104.0.31` address.
+3. In the VM: `tailscale ip -4` → note the VM's address. If MagicDNS is on, the VM's name works too.
+4. In the Tailscale admin console, **Access controls**: allow only the Mac to reach the VM on `tcp:22`. For example, tag the VM `tag:drfx-vm` and grant `src: [<Mac device or your user>]`, `dst: [tag:drfx-vm:22]`. Keep **key expiry** on for the VM, or turn it off on purpose and write that in `docs/env.md`.
+
+### 4b. Install OpenSSH Server, locked down before it starts
+Use **Windows PowerShell 5.1 as Administrator** (*Start → "Windows PowerShell" → Run as administrator*), **not** PowerShell 7. In `pwsh`, `Add-WindowsCapability` can fail with `Class not registered`.
 ```powershell
-# Install and start OpenSSH Server
+$PSVersionTable.PSVersion                      # must be 5.1.x
+
+# Install. If this fails, use one of the alternatives below.
 Add-WindowsCapability -Online -Name OpenSSH.Server~~~~0.0.1.0
-Set-Service -Name sshd -StartupType Automatic
-Start-Service sshd
+
+# The install creates an allow-any firewall rule. Restrict it BEFORE starting sshd.
+Set-NetFirewallRule -Name OpenSSH-Server-In-TCP -RemoteAddress 100.104.0.31 -Profile Any
+Get-NetFirewallRule -Name OpenSSH-Server-In-TCP | Get-NetFirewallAddressFilter   # must show only the Mac's 100.x address
 
 # Use PowerShell as the default SSH shell
 New-ItemProperty -Path "HKLM:\SOFTWARE\OpenSSH" -Name DefaultShell `
   -Value "C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe" -PropertyType String -Force
 
-# Note the VM's LAN IP (also shown in Proxmox if the guest agent is running)
-Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.PrefixOrigin -eq 'Dhcp' -or $_.PrefixOrigin -eq 'Manual' }
+Set-Service -Name sshd -StartupType Automatic
+Start-Service sshd
 ```
+If `Add-WindowsCapability` still fails, either of these does the same thing:
+- `dism /Online /Add-Capability /CapabilityName:OpenSSH.Server~~~~0.0.1.0`
+- *Settings → System → Optional features → View features → OpenSSH Server → Add*
 
-### 4b. On the Mac: key-only authentication
+An error like `0x800f0954` means Windows Update or WSUS is blocking the download. Record the code and stop there.
+
+### 4c. Key-only authentication
+On the **Mac**:
 ```bash
 ssh-keygen -t ed25519 -f ~/.ssh/drfx_vm -C "drfx-vm"
 ```
-Copy the public key into the VM. If your Windows user is an **administrator**, OpenSSH reads `C:\ProgramData\ssh\administrators_authorized_keys`, not the per-user file. In an Administrator PowerShell in the VM, paste the contents of `~/.ssh/drfx_vm.pub` from the Mac:
+If your Windows user is an **administrator**, OpenSSH reads `C:\ProgramData\ssh\administrators_authorized_keys`, not the per-user file. In an Administrator Windows PowerShell in the VM, paste the contents of `~/.ssh/drfx_vm.pub` from the Mac:
 ```powershell
-Set-Content -Path C:\ProgramData\ssh\administrators_authorized_keys -Value '<paste drfx_vm.pub contents here>'
-icacls C:\ProgramData\ssh\administrators_authorized_keys /inheritance:r /grant "Administrators:F" /grant "SYSTEM:F"
+Set-Content -Path C:\ProgramData\ssh\administrators_authorized_keys -Value '<ssh .pub key value>' icacls C:\ProgramData\ssh\administrators_authorized_keys /inheritance:r /grant "Administrators:F" /grant "SYSTEM:F"
 ```
-Then turn off password login. Edit `C:\ProgramData\ssh\sshd_config`, set `PasswordAuthentication no`, and run `Restart-Service sshd`. Test the key login **before** closing your existing session, so you can't lock yourself out.
+Then edit `C:\ProgramData\ssh\sshd_config`:
+```
+PasswordAuthentication no
+PubkeyAuthentication yes
+```
+Run `Restart-Service sshd`. Test the key login **before** closing your existing session, so you can't lock yourself out.
 
 On the Mac, add to `~/.ssh/config`:
 ```
 Host drfx-vm
-  HostName 192.168.X.Y      # the VM's reserved LAN IP from 4a
-  User YourWindowsUser
+  HostName <VM Tailscale IP or MagicDNS name>
+  User <Windows user>
   IdentityFile ~/.ssh/drfx_vm
   IdentitiesOnly yes
+  AddKeysToAgent yes
+  UseKeychain yes
 ```
+If the key has a passphrase, store it in the macOS Keychain once, so Claude's non-interactive `ssh` calls can use the key: `ssh-add --apple-use-keychain ~/.ssh/drfx_vm`.
+
 Test it: `ssh drfx-vm "hostname; whoami"`
 
-### 4c. Restrict exposure
-Unlike a hypervisor's private network, the Proxmox bridge puts the VM on the whole home LAN. Limit the SSH firewall rule to the Mac:
-```powershell
-Set-NetFirewallRule -Name OpenSSH-Server-In-TCP -RemoteAddress <Mac LAN IP>
-```
-For this to keep working, give the Mac a DHCP reservation too. If the Mac connects over both Wi-Fi and Ethernet, list both IPs, comma-separated. Don't forward port 22 on the router.
+**Troubleshooting (all seen on 2026-12-06):**
+- *A password prompt appears:* the key was rejected, and sshd hasn't been restarted since `PasswordAuthentication no` was set. sshd only reads its config at start-up.
+- *The key is rejected and the sshd log gives no reason:* check the key file's bytes. If the space after `ssh-ed25519` is lost in pasting, sshd silently ignores the line. Build the line from parts joined with spaces (`@('ssh-ed25519','AAAA…','drfx-vm') -join ' '`) and check that the file is **91 bytes**. For a reason in the log, set `LogLevel DEBUG3` temporarily, then put it back to `INFO`.
+- *The server accepts the key, but you still get `Permission denied`, and `ssh -v` says `no identity pubkey loaded`:* the private key has a passphrase and no agent has it loaded. Run the `ssh-add` command above.
+- *An interactive login from **Warp** shows `&&` / `if test` parse errors and then disconnects:* Warp's "Warpify SSH" injects a bash script, which PowerShell can't run. Turn that off for `drfx-vm`, or use Terminal.app. Non-interactive `ssh drfx-vm "<cmd>"` isn't affected.
+- *`Add-WindowsCapability` fails with `Class not registered`:* you're in PowerShell 7. Use Windows PowerShell 5.1 (§4b).
+
+### 4d. Check that nothing is reachable from the LAN
+From another LAN device, or from the Mac with Tailscale switched off, `nc -vz <VM LAN IP> 22` must **fail**. With Tailscale on, `ssh drfx-vm hostname` must work. Never forward port 22 on the router.
 
 ---
 
@@ -206,7 +239,7 @@ ssh drfx-vm '& "C:\MT5\DrForex-Dev\metaeditor64.exe" /portable /compile:"C:\MT5\
 ```
 The last line should report **`0 errors, 0 warnings`**. MetaEditor's exit code is unreliable, so scripts must parse the log. The log is UTF-16, hence `-Encoding Unicode`.
 
-> If `/portable` isn't accepted by `metaeditor64.exe` on your build, drop it. The compile switches are documented by MetaQuotes; exact behaviour varies between builds, so treat this as something to verify.
+> ✅ Verified 2026-12-06: `/portable /compile: /log:` works, and the log reports `cpu='X64 Regular'` (native x64). Run it through `Start-Process -Wait` so the SSH command waits for the compile to finish. A UTF-8 (no BOM) source file with LF line endings and non-ASCII text compiles cleanly, and MetaEditor leaves the file unchanged.
 
 **Step 2: the full path through git.** Push a test EA from the Mac on a throwaway branch, then pull and compile it in the VM. Claude runs this once SSH works:
 ```bash
@@ -304,7 +337,7 @@ Create `docs/env.md` with these facts:
 | Install path | `C:\MT5\DrForex-Dev` (portable) |
 | Repo clone | `C:\devprojects\trading-bot` (pull-only, push disabled) |
 | Repo link method | junctions (§3c) |
-| SSH | `drfx-vm`, key-only, firewall limited to the Mac |
+| SSH | `drfx-vm`, key-only, over Tailscale only; firewall limited to the Mac's Tailscale IP; access rule in place |
 | Tester launch method | direct over SSH, or Scheduled Task fallback |
 | Broker server (demo) | |
 | EURUSD symbol name | |

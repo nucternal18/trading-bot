@@ -3,6 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2026-12-06
 - **Amends:** [ADR-0012](0012-dev-environment-and-ci.md) (only the dev-environment part; CI, tooling and branching are unchanged)
+- **Amended by:** [ADR-0017](0017-ssh-over-tailscale.md). SSH is reachable over Tailscale, not the LAN
 
 ## Context
 ADR-0012 planned a Windows 11 **ARM** VM in Parallels on the owner's Apple Silicon Mac. The repo would stay on the Mac, and the VM would see it through a Parallels shared folder plus symlinks. That raised OQ5: is MT5 reliable under x64 emulation?

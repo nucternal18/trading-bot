@@ -19,7 +19,8 @@ Index of Architecture Decision Records. Each ADR lives in [`docs/adr/`](docs/adr
 | [0013](docs/adr/0013-reference-broker-broker-agnostic.md) | Ultima Markets as reference broker; EA stays broker-agnostic | Accepted | 2026-12-03 |
 | [0014](docs/adr/0014-success-gates-oos.md) | Success gates and out-of-sample methodology | Accepted | 2026-12-03 |
 | [0015](docs/adr/0015-compliance-posture-v1.md) | Compliance posture for v1 (UK & Italy) | Accepted | 2026-12-03 |
-| [0016](docs/adr/0016-proxmox-vm-git-sync-ssh-only.md) | Proxmox x86_64 Windows VM, pull-only git clone, SSH-only control | Accepted | 2026-12-06 |
+| [0016](docs/adr/0016-proxmox-vm-git-sync-ssh-only.md) | Proxmox x86_64 Windows VM, pull-only git clone, SSH-only control | Accepted, amended by 0017 | 2026-12-06 |
+| [0017](docs/adr/0017-ssh-over-tailscale.md) | VM SSH reachable only over Tailscale | Accepted | 2026-12-06 |
 
 ## Pending decisions
 

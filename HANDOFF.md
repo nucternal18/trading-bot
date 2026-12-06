@@ -22,7 +22,19 @@ What the owner has done so far in the VM:
 - installed git and `gh`, and cloned the repo to `C:\devprojects\trading-bot`
 - installed Claude Desktop and Claude Code (not used for this project)
 - installed MT5. The installer used its default folder; the owner moved only the `.lnk` shortcuts into `C:\MT5\DrForex-Dev`, so guide §2a (copying the real install folder) is still to do
-- **SSH isn't set up yet:** `ssh drfx-vm` doesn't resolve on the Mac.
+- **Update 2026-12-06 (later):** §2a, §3 and §4 are done, and §5 step 1 passes. Details under "T-001 progress" below.
+- ~~**SSH isn't set up yet:** `ssh drfx-vm` doesn't resolve on the Mac.~~ The owner's first attempt, `Add-WindowsCapability`, failed with `Class not registered`, most likely because it ran in PowerShell 7 or without elevation. Guide §4b now says to use Windows PowerShell 5.1 as Administrator, with DISM or Settings as fallbacks.
+- **SSH goes over Tailscale only ([ADR-0017](docs/adr/0017-ssh-over-tailscale.md), 2026-12-06):** the owner was uneasy about SSH on the LAN.
+
+### T-001 progress (2026-12-06)
+| Step | Status |
+|---|---|
+| §2a MT5 portable in `C:\MT5\DrForex-Dev` | ✅ Copied. The original is still in `C:\Program Files\MetaTrader 5`; uninstall it after §7 |
+| §3 pull-only clone + junctions | ✅ Push disabled, fast-forward only, `core.autocrlf=false`. The clone was re-checked out with LF (Git for Windows defaults to `autocrlf=true` system-wide). Four junctions point into `C:\devprojects\trading-bot\mql5` |
+| §4 SSH over Tailscale | ✅ Key-only (only `publickey` is offered). The firewall rule allows only the Mac's Tailscale IP. Port 22 times out on the VM's LAN IP and succeeds over Tailscale. `LogLevel` is back to `INFO`. The key passphrase is in the macOS Keychain |
+| §5 step 1 compile over SSH | ✅ `0 errors, 0 warnings`, `cpu='X64 Regular'`. UTF-8/LF source also verified |
+| §5 step 2 push → pull → compile | ⏳ Needs the branches pushed (owner to approve) |
+| §6 tick history, §7 3× determinism | ⏳ MT5 was running in the VM at 15:45; it must be closed for `/config` runs. Needs the Ultima demo login (T-007) |
 
 ## 2. Next actions (in order)
 
@@ -71,7 +83,7 @@ What the owner has done so far in the VM:
 | VM | Windows on the owner's **Proxmox** server, **x86_64** (MT5 runs natively). Resources aren't recorded yet |
 | VM repo clone | `C:\devprojects\trading-bot`, a **pull-only** mirror (push disabled, fast-forward only) |
 | MT5 path | `C:\MT5\DrForex-Dev` (portable, `/portable` flag). The repo's `mql5/` folders are junctioned in |
-| Planned SSH alias | `drfx-vm` (key `~/.ssh/drfx_vm`, key-only, firewall limited to the Mac's LAN IP) |
+| Planned SSH alias | `drfx-vm` (key `~/.ssh/drfx_vm`, key-only, **over Tailscale only**, firewall limited to the Mac's Tailscale IP, Tailscale access rule Mac → VM:22) |
 | Reference broker | Ultima Markets (demo only on the dev VM) |
 | Prop firm | FTMO |
 
@@ -81,7 +93,7 @@ What the owner has done so far in the VM:
 - **SSH is the only way Claude works with the VM** (owner's decision, 2026-12-06). Claude Code is installed in the VM but isn't used for this project (guide §10).
 - **Commit only when the owner asks.** Use Conventional Commits and end commit messages with the attribution line the harness provides.
 - **Discovery rules still apply:** no invented facts. Anything unconfirmed goes under Assumptions or Open Questions in the relevant doc.
-- **New decisions go in a new ADR** under `docs/adr/` (next number: **0017**) plus a row in [DECISIONS.md](DECISIONS.md).
+- **New decisions go in a new ADR** under `docs/adr/` (next number: **0018**) plus a row in [DECISIONS.md](DECISIONS.md).
 - **Keep requirement IDs traceable:** a new task references FR-/NFR- IDs, and the traceability matrix in the implementation plan gets updated.
 - **Only demo credentials on the dev VM.** Licence whitelists and account numbers are never committed.
 
@@ -102,4 +114,4 @@ What the owner has done so far in the VM:
 
 ## 7. Uncommitted changes
 
-None. The ADR-0016 doc changes are committed on `docs/t001-proxmox-vm` (`b4a7b3c`), and T-002 is committed on `feat/t002-repo-layout`. Neither is pushed yet.
+The ADR-0016 doc changes are committed on `docs/t001-proxmox-vm` (`b4a7b3c`), and T-002 is committed on `feat/t002-repo-layout`. Neither is pushed yet. Not committed yet: the ADR-0017 (Tailscale) changes to the guide §0/§1/§4/§9, ADR-0016, DECISIONS.md and this handoff, on `feat/t002-repo-layout`.
