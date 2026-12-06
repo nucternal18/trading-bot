@@ -1,6 +1,6 @@
 # ADR-0012: Dev environment (Mac + local Windows VM) and CI
 
-- **Status:** Accepted
+- **Status:** Accepted, amended by [ADR-0016](0016-proxmox-vm-git-sync-ssh-only.md) (the VM is on Proxmox x86_64, not a local ARM VM; the repo reaches it through a pull-only git clone, not a shared folder)
 - **Date:** 2026-12-03
 
 ## Context

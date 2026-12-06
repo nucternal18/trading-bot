@@ -180,7 +180,7 @@ sequenceDiagram
 ## 6. Infrastructure
 
 - **Runtime:** MetaQuotes VPS per user (chosen at migration for lowest latency to broker server). No DLLs, no inbound connectivity, files not retrievable.
-- **Dev:** local Windows VM on the owner's Mac; repo `mql5/` folder linked into the terminal's data folder (`MQL5\Experts\DrForex`, `MQL5\Include\DrForex`, …).
+- **Dev:** Windows VM on the owner's Proxmox server (x86_64). It holds a pull-only clone of the repo, whose `mql5/` folders are junctioned into the terminal's data folder (`MQL5\Experts\DrForex`, `MQL5\Include\DrForex`, …). Code is written only on the Mac, and Claude Code drives the VM over SSH ([ADR-0016](docs/adr/0016-proxmox-vm-git-sync-ssh-only.md)).
 - **CI:** GitHub-hosted runners; MT5 portable install cached.
 - **Backups:** git (code, presets, configs). Journals live on user VPSs in v1 (users export manually); v1.1 mailbox is the de-facto archive.
 - **No DNS/CDN/reverse proxy in v1.** Phase 3 services follow the global defaults (DigitalOcean, Nginx, Cloudflare Full-Strict).

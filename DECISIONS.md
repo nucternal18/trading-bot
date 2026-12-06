@@ -15,10 +15,11 @@ Index of Architecture Decision Records. Each ADR lives in [`docs/adr/`](docs/adr
 | [0009](docs/adr/0009-metaquotes-vps-hosting.md) | Run on MetaQuotes built-in VPS | Accepted | 2026-12-03 |
 | [0010](docs/adr/0010-observability-chart-push-journal.md) | Observability: chart overlay, push, journal CSV, logs | Accepted | 2026-12-03 |
 | [0011](docs/adr/0011-v1-1-email-reporting-pipeline.md) | v1.1 reporting via EA email → Claude scheduled task → Resend | Accepted | 2026-12-03 |
-| [0012](docs/adr/0012-dev-environment-and-ci.md) | Dev environment (Mac + local Windows VM) and CI | Accepted | 2026-12-03 |
+| [0012](docs/adr/0012-dev-environment-and-ci.md) | Dev environment (Mac + local Windows VM) and CI | Accepted, amended by 0016 | 2026-12-03 |
 | [0013](docs/adr/0013-reference-broker-broker-agnostic.md) | Ultima Markets as reference broker; EA stays broker-agnostic | Accepted | 2026-12-03 |
 | [0014](docs/adr/0014-success-gates-oos.md) | Success gates and out-of-sample methodology | Accepted | 2026-12-03 |
 | [0015](docs/adr/0015-compliance-posture-v1.md) | Compliance posture for v1 (UK & Italy) | Accepted | 2026-12-03 |
+| [0016](docs/adr/0016-proxmox-vm-git-sync-ssh-only.md) | Proxmox x86_64 Windows VM, pull-only git clone, SSH-only control | Accepted | 2026-12-06 |
 
 ## Pending decisions
 

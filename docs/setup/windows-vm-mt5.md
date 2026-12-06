@@ -1,17 +1,27 @@
 # T-001: Windows VM + MetaTrader 5 dev environment
 
-Task [T-001](../IMPLEMENTATION_PLAN.md#m0-foundations) · Decision [ADR-0012](../adr/0012-dev-environment-and-ci.md) · Closes [OQ5](../discovery-notes.md#open-questions) when complete.
+Task [T-001](../IMPLEMENTATION_PLAN.md#m0-foundations) · Decisions [ADR-0012](../adr/0012-dev-environment-and-ci.md), [ADR-0016](../adr/0016-proxmox-vm-git-sync-ssh-only.md) · Closes [OQ5](../discovery-notes.md#open-questions) when complete.
 
-**Goal:** a Windows 11 VM on the Mac that runs MT5, MetaEditor and the Strategy Tester, with the code linked from the repo on the Mac. Claude Code on the Mac must be able to compile and run backtests in it over SSH.
+**Goal:** a Windows VM on the owner's **Proxmox** server that runs MT5, MetaEditor and the Strategy Tester. The VM has its own **pull-only** clone of the repo, linked into the terminal with directory junctions. Claude Code on the Mac compiles and runs backtests in it **over SSH only**.
+
+**How code moves (ADR-0016):**
+```
+Mac (only place code is written) ──git push──▶ GitHub ──git pull --ff-only──▶ VM clone C:\devprojects\trading-bot
+                                                                                   │ junctions
+                                                                                   ▼
+                                                                   C:\MT5\DrForex-Dev\MQL5\…\DrForex
+Mac ──ssh drfx-vm──▶ pull, compile, run tester, read logs/reports
+```
 
 **Definition of done:**
 - [ ] The MT5 build number is recorded in [`docs/env.md`](#9-record-results-in-docsenvmd)
-- [ ] `mql5/` from the repo is visible inside the terminal's `MQL5` folder, and edits on the Mac show up in MetaEditor
+- [ ] The VM clone's `mql5/` folders are visible in MetaEditor through junctions, and a change pushed from the Mac shows up after `git pull`
+- [ ] The VM clone refuses `git push`
 - [ ] A sample EA compiles from the Mac over SSH
 - [ ] A 1-year EURUSD real-tick backtest of a sample EA runs **3 times with identical results** and without crashing
 - [ ] Timings are recorded
 
-Estimated time: 3–5 hours, mostly downloads.
+Estimated time remaining: 2–3 hours, mostly tick downloads.
 
 ---
 
@@ -19,28 +29,30 @@ Estimated time: 3–5 hours, mostly downloads.
 
 | Item | Value |
 |---|---|
-| Host | MacBook, **Apple M5** (arm64), 10 cores, 24 GB RAM, ~587 GB free |
-| Guest OS | **Windows 11 ARM64.** x64 apps such as MT5 run through Windows' built-in x64 emulation (Prism) |
-| Hypervisor | **Parallels Desktop (recommended).** Microsoft authorises it for Windows 11 on Apple Silicon, it has the best performance, and its shared folders are reliable. Free alternative: UTM (slower, and folder sharing is clunkier) |
-| VM resources | 6 vCPU, 12 GB RAM, 160 GB disk. Tick history for 5 pairs from 2020 can take tens of GB *(estimate)* |
-| Network | Shared (NAT) networking. The VM reaches the internet, and the Mac reaches the VM's SSH port |
-
-> ⚠️ **Unverified:** whether MT5 runs reliably under Windows ARM x64 emulation for long real-tick runs (OQ5). Section 7 tests exactly this. If it fails, fall back to an x64 Windows PC or a cloud Windows VM switched on only for backtests.
+| Editing machine | MacBook, Apple M5, 24 GB RAM. Holds the only working copy that is edited |
+| Hypervisor | **Proxmox VE** on the owner's server, **x86_64**. MT5 runs natively with no emulation |
+| Guest OS | Windows (x64). Record the edition and build in `docs/env.md` |
+| VM resources | Suggested at least 6 vCPU, 12 GB RAM, 160 GB disk. Tick history for 5 pairs from 2020 can take tens of GB *(estimate)* |
+| Network | Proxmox bridge on the home LAN. The Mac reaches the VM's SSH port over the LAN |
+| Claude Code | Installed in the VM, but **not used** for this project. Everything runs over SSH from the Mac ([§10](#10-claude-code-on-the-vm)) |
 
 **Use demo accounts only on this VM.** Live or FTMO credentials never go into the dev VM.
 
 ---
 
-## 1. Create the VM
+## 1. VM settings on Proxmox ✅ (VM exists)
 
-1. Install **Parallels Desktop** (Standard is fine; Pro adds the `prlctl` CLI, which we don't need).
-2. *File → New → Get Windows 11 from Microsoft.* Parallels downloads Windows 11 ARM and installs it.
-3. Before first boot, open *Configure → Hardware*:
-   - CPU & Memory: **6 processors, 12288 MB**
-   - Disk: **160 GB**
-4. Open *Configure → Options → Sharing* and turn on **Share custom Mac folders with Windows**. Add only `~/DevProjects/drforex-trading-bot`. Don't share the whole home folder.
-5. Boot, finish Windows setup, install Windows Updates, and activate Windows. A licence is required for ongoing use.
-6. In the VM, check that the shared folder is visible in File Explorer at `\\Mac\drforex-trading-bot`. Parallels may also map it to a drive letter. Write down the exact UNC path; this guide calls it `%REPO%`.
+The VM is already running. Check these settings, since they affect tester speed and determinism:
+
+| Setting | Recommended | Why |
+|---|---|---|
+| CPU type | `host` | Passes the real CPU flags (AVX etc.) to Windows. The default `x86-64-v2-AES` / `kvm64` hides some of them |
+| Disk/NIC | VirtIO SCSI + VirtIO net, with VirtIO drivers installed | Tick files are large and I/O-heavy |
+| QEMU guest agent | Enabled in Proxmox, `qemu-ga` installed in Windows | Clean shutdown, IP shown in the Proxmox UI |
+| Disk storage | Something that supports snapshots (LVM-thin, ZFS or qcow2) | Needed for [§8](#8-snapshot) |
+| IP address | A DHCP reservation on the router | The Mac's `~/.ssh/config` and the firewall rule rely on fixed IPs |
+
+Changing the CPU type needs a VM shutdown. Do it before running the backtests in §7, so the baseline timings are measured on the final configuration.
 
 ---
 
@@ -48,78 +60,98 @@ Estimated time: 3–5 hours, mostly downloads.
 
 Portable mode keeps the terminal, its data folder and the `MQL5` tree in one known directory. That gives the scripts stable paths.
 
-1. In the VM, download the MT5 installer. Use **Ultima Markets'** installer from their site (it's pre-configured for their servers), or the generic one from metatrader5.com.
-2. Install to **`C:\MT5\DrForex-Dev`**. Choose *Settings* in the installer to change the folder.
-3. Create a desktop shortcut to `C:\MT5\DrForex-Dev\terminal64.exe` with the **`/portable`** flag:
+### 2a. Move the install into `C:\MT5\DrForex-Dev`
+
+The installer put MT5 in its default location and left shortcuts on the desktop. Moving the `.lnk` shortcuts doesn't move the program. The whole install folder has to be copied. In PowerShell:
+
+```powershell
+# 1. Find where the installer put it (normally C:\Program Files\MetaTrader 5)
+(New-Object -ComObject WScript.Shell).CreateShortcut('C:\MT5\DrForex-Dev\MetaTrader 5.lnk').TargetPath
+
+# 2. Close MT5 and MetaEditor, then copy the whole folder
+Get-Process terminal64, metaeditor64 -ErrorAction SilentlyContinue | Stop-Process
+$Src = 'C:\Program Files\MetaTrader 5'      # use the folder from step 1
+Copy-Item "$Src\*" 'C:\MT5\DrForex-Dev' -Recurse
+Remove-Item 'C:\MT5\DrForex-Dev\*.lnk'
+
+# 3. Check that the program files are there
+Test-Path 'C:\MT5\DrForex-Dev\terminal64.exe', 'C:\MT5\DrForex-Dev\metaeditor64.exe'
+```
+
+Both lines from step 3 must print `True`. Once §2b is confirmed, uninstall the original copy, so there's only one terminal on the VM and no chance of opening the wrong one.
+
+### 2b. First launch and account
+
+1. Create a desktop shortcut with this target:
    ```
    "C:\MT5\DrForex-Dev\terminal64.exe" /portable
    ```
-4. Launch MT5 from that shortcut. *File → Open Data Folder* must open `C:\MT5\DrForex-Dev`, not `%APPDATA%`. If it opens `%APPDATA%`, `/portable` wasn't applied.
-5. *File → Open an Account →* search "Ultima" → **demo** account. This is T-007; record the server name.
-6. *Help → About* → note the **build number**.
+2. Launch MT5 from that shortcut. *File → Open Data Folder* must open `C:\MT5\DrForex-Dev`, not `%APPDATA%`. If it opens `%APPDATA%`, `/portable` wasn't applied.
+3. *File → Open an Account →* search "Ultima" → **demo** account. This is T-007; record the server name.
+4. *Help → About* → note the **build number**.
 
 ### About "pinning" the build
 
 MT5 updates itself automatically from MetaQuotes when it connects to a broker. There's no supported way to freeze it. What we do:
 - record the build in `docs/env.md` and in every gate report (the tester report includes the build)
-- after verification, **zip `C:\MT5\DrForex-Dev`** as a known-good snapshot (excluding `bases/` tick data to keep it small)
+- after verification, **zip `C:\MT5\DrForex-Dev`** as a known-good snapshot (excluding `bases\` tick data to keep it small)
 - if an update changes backtest results, compare against the snapshot before trusting the new numbers
 
 ---
 
-## 3. Link the repo's `mql5/` into the terminal
+## 3. Link the VM clone into the terminal
 
-The repo stays on the Mac and remains the only source of truth. The terminal sees it through symbolic links.
+The VM's clone at `C:\devprojects\trading-bot` is a **pull-only mirror** of GitHub. MetaEditor only compiles files inside `C:\MT5\DrForex-Dev\MQL5\`, so directory **junctions** make the clone's folders appear there. Both ends are on the same local disk, so junctions need no admin rights, no Developer Mode and no `fsutil` change.
 
-### 3a. Create the source folders (if T-002 isn't done yet)
-On the **Mac**:
-```bash
-cd ~/DevProjects/drforex-trading-bot
-mkdir -p mql5/Experts/DrForex mql5/Include/DrForex mql5/Scripts/DrForex mql5/Presets
+### 3a. Make the clone pull-only
+
+In PowerShell in the VM:
+```powershell
+cd C:\devprojects\trading-bot
+git config --local remote.origin.pushurl DISABLED-pull-only-clone   # any push now fails
+git config --local pull.ff only                                     # never create merge commits here
+git config --local core.autocrlf false                              # .gitattributes (T-002) decides line endings
+git remote -v                                                       # the push line must show DISABLED-pull-only-clone
 ```
 
-### 3b. Allow symlinks to a network share
-Windows blocks local-to-remote symlinks by default. In an **Administrator PowerShell** in the VM:
-```powershell
-fsutil behavior set SymlinkEvaluation L2L:1 L2R:1 R2L:1 R2R:1
-fsutil behavior query SymlinkEvaluation   # confirm all four are enabled
-```
-Also turn on **Settings → System → For developers → Developer Mode**, so symlinks don't need elevation in future.
+### 3b. Create the source folders (if T-002 isn't done yet)
 
-### 3c. Create the links
-In an Administrator PowerShell, after setting `$Repo` to your UNC path from step 1.6:
+Junction targets must exist. Create them **on the Mac**, commit and push them when you're ready, and pull in the VM. Until then, create them locally in the VM so the junctions can be made now:
 ```powershell
-$Repo = '\\Mac\drforex-trading-bot'
+$Repo = 'C:\devprojects\trading-bot'
+New-Item -ItemType Directory -Force "$Repo\mql5\Experts\DrForex", "$Repo\mql5\Include\DrForex", "$Repo\mql5\Scripts\DrForex", "$Repo\mql5\Presets" | Out-Null
+```
+Git doesn't track empty folders, so these don't show up as changes in the VM clone.
+
+### 3c. Create the junctions
+```powershell
+$Repo = 'C:\devprojects\trading-bot'
 $MQL5 = 'C:\MT5\DrForex-Dev\MQL5'
 
-New-Item -ItemType SymbolicLink -Path "$MQL5\Experts\DrForex" -Target "$Repo\mql5\Experts\DrForex"
-New-Item -ItemType SymbolicLink -Path "$MQL5\Include\DrForex" -Target "$Repo\mql5\Include\DrForex"
-New-Item -ItemType SymbolicLink -Path "$MQL5\Scripts\DrForex" -Target "$Repo\mql5\Scripts\DrForex"
-New-Item -ItemType SymbolicLink -Path "$MQL5\Presets\DrForex" -Target "$Repo\mql5\Presets"
+New-Item -ItemType Junction -Path "$MQL5\Experts\DrForex" -Target "$Repo\mql5\Experts\DrForex"
+New-Item -ItemType Junction -Path "$MQL5\Include\DrForex" -Target "$Repo\mql5\Include\DrForex"
+New-Item -ItemType Junction -Path "$MQL5\Scripts\DrForex" -Target "$Repo\mql5\Scripts\DrForex"
+New-Item -ItemType Junction -Path "$MQL5\Presets\DrForex" -Target "$Repo\mql5\Presets"
 ```
+`MQL5\` only exists after the first launch in §2b. If a `DrForex` folder already exists at one of those paths, remove it first.
 
 ### 3d. Verify
-1. On the Mac: `echo '// link test' > mql5/Experts/DrForex/_linktest.mq5`
-2. In MT5, open MetaEditor (F4). *Navigator → Experts → DrForex* must show `_linktest.mq5`.
-3. Delete the test file on the Mac. It should disappear from the Navigator once you refresh.
+In the VM:
+1. `New-Item C:\devprojects\trading-bot\mql5\Experts\DrForex\_linktest.mq5 -Value '// link test'`
+2. In MetaEditor (F4): *Navigator → Experts → DrForex* must show `_linktest.mq5`.
+3. Delete the file. It disappears from the Navigator once you refresh.
 
-### Fallback if the symlinks misbehave
-If MetaEditor can't compile through the links (for example, slow builds or include errors on the network path), use a one-way copy instead. Save this as `C:\MT5\sync.ps1`:
-```powershell
-$Repo = '\\Mac\drforex-trading-bot\mql5'
-$MQL5 = 'C:\MT5\DrForex-Dev\MQL5'
-robocopy "$Repo\Experts\DrForex" "$MQL5\Experts\DrForex" /MIR /NJH /NJS /NP
-robocopy "$Repo\Include\DrForex" "$MQL5\Include\DrForex" /MIR /NJH /NJS /NP
-robocopy "$Repo\Scripts\DrForex" "$MQL5\Scripts\DrForex" /MIR /NJH /NJS /NP
-robocopy "$Repo\Presets"         "$MQL5\Presets\DrForex" /MIR /NJH /NJS /NP
-```
-Run it before each compile, and never edit inside the VM, because `/MIR` overwrites.
+The end-to-end check (pushed from the Mac, then pulled and compiled) happens in §5.
+
+### Things to know
+- **Compiled `.ex5` files land in the clone** (next to the `.mq5`, through the junction). T-002's `.gitignore` must ignore `*.ex5`, otherwise the VM clone shows them as untracked changes.
+- **Never edit files in the VM.** Each `git pull --ff-only` fails if tracked files were changed locally, which is the intended signal. Recover with `git restore .`.
 
 ---
 
 ## 4. Turn on SSH so Claude Code on the Mac can drive the VM
 
-This lets Claude compile and run backtests without being installed in the VM (see [§10](#10-claude-code-on-the-vm-or-not)).
+This is the **only** way Claude works with the VM ([§10](#10-claude-code-on-the-vm)).
 
 ### 4a. In the VM (Administrator PowerShell)
 ```powershell
@@ -132,8 +164,8 @@ Start-Service sshd
 New-ItemProperty -Path "HKLM:\SOFTWARE\OpenSSH" -Name DefaultShell `
   -Value "C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe" -PropertyType String -Force
 
-# Find the VM's IP on the Parallels shared network (usually 10.211.55.x)
-Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.IPAddress -like '10.*' }
+# Note the VM's LAN IP (also shown in Proxmox if the guest agent is running)
+Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.PrefixOrigin -eq 'Dhcp' -or $_.PrefixOrigin -eq 'Manual' }
 ```
 
 ### 4b. On the Mac: key-only authentication
@@ -145,34 +177,48 @@ Copy the public key into the VM. If your Windows user is an **administrator**, O
 Set-Content -Path C:\ProgramData\ssh\administrators_authorized_keys -Value '<paste drfx_vm.pub contents here>'
 icacls C:\ProgramData\ssh\administrators_authorized_keys /inheritance:r /grant "Administrators:F" /grant "SYSTEM:F"
 ```
-Then turn off password login. Edit `C:\ProgramData\ssh\sshd_config`, set `PasswordAuthentication no`, and run `Restart-Service sshd`.
+Then turn off password login. Edit `C:\ProgramData\ssh\sshd_config`, set `PasswordAuthentication no`, and run `Restart-Service sshd`. Test the key login **before** closing your existing session, so you can't lock yourself out.
 
 On the Mac, add to `~/.ssh/config`:
 ```
 Host drfx-vm
-  HostName 10.211.55.X      # the VM IP from 4a
+  HostName 192.168.X.Y      # the VM's reserved LAN IP from 4a
   User YourWindowsUser
   IdentityFile ~/.ssh/drfx_vm
+  IdentitiesOnly yes
 ```
 Test it: `ssh drfx-vm "hostname; whoami"`
 
 ### 4c. Restrict exposure
-The Parallels shared network is only reachable from the Mac. As defence in depth, limit the firewall rule to that subnet:
+Unlike a hypervisor's private network, the Proxmox bridge puts the VM on the whole home LAN. Limit the SSH firewall rule to the Mac:
 ```powershell
-Set-NetFirewallRule -Name OpenSSH-Server-In-TCP -RemoteAddress 10.211.55.0/24
+Set-NetFirewallRule -Name OpenSSH-Server-In-TCP -RemoteAddress <Mac LAN IP>
 ```
+For this to keep working, give the Mac a DHCP reservation too. If the Mac connects over both Wi-Fi and Ethernet, list both IPs, comma-separated. Don't forward port 22 on the router.
 
 ---
 
-## 5. Compile from the Mac (end-to-end check)
+## 5. Pull and compile from the Mac (end-to-end check)
 
-MT5 ships a sample EA at `MQL5\Experts\Examples\Moving Average\Moving Average.mq5`. Compile it remotely:
+**Step 1: compile MT5's sample EA.** It ships at `MQL5\Experts\Examples\Moving Average\Moving Average.mq5`:
 ```bash
 ssh drfx-vm '& "C:\MT5\DrForex-Dev\metaeditor64.exe" /portable /compile:"C:\MT5\DrForex-Dev\MQL5\Experts\Examples\Moving Average\Moving Average.mq5" /log:"C:\MT5\compile.log"; Get-Content C:\MT5\compile.log -Encoding Unicode | Select-Object -Last 3'
 ```
 The last line should report **`0 errors, 0 warnings`**. MetaEditor's exit code is unreliable, so scripts must parse the log. The log is UTF-16, hence `-Encoding Unicode`.
 
 > If `/portable` isn't accepted by `metaeditor64.exe` on your build, drop it. The compile switches are documented by MetaQuotes; exact behaviour varies between builds, so treat this as something to verify.
+
+**Step 2: the full path through git.** Push a test EA from the Mac on a throwaway branch, then pull and compile it in the VM. Claude runs this once SSH works:
+```bash
+# Mac
+git switch -c chore/t001-linktest
+printf '#property strict\nint OnInit(){ return INIT_SUCCEEDED; }\nvoid OnTick(){}\n' > mql5/Experts/DrForex/_linktest.mq5
+git add mql5/Experts/DrForex/_linktest.mq5 && git commit -m "chore: T-001 link test" && git push -u origin chore/t001-linktest
+
+# VM over SSH
+ssh drfx-vm 'cd C:\devprojects\trading-bot; git fetch origin; git switch chore/t001-linktest; git pull; & "C:\MT5\DrForex-Dev\metaeditor64.exe" /portable /compile:"C:\MT5\DrForex-Dev\MQL5\Experts\DrForex\_linktest.mq5" /log:"C:\MT5\compile.log"; Get-Content C:\MT5\compile.log -Encoding Unicode | Select-Object -Last 1'
+```
+Afterwards, switch the VM back to `main` and delete the branch locally and on GitHub. This commit and push only happen with the owner's go-ahead.
 
 ---
 
@@ -219,6 +265,8 @@ done
 ```
 > MT5 must be **closed** before each run. A running portable instance takes over the `/config` launch.
 
+> ⚠️ **Unverified:** a terminal started over SSH runs in a non-interactive session with no desktop. MT5 may not start the tester this way. If the runs hang or exit with no report, the fallback is a Windows Scheduled Task set to *run only when the user is logged on*, which Claude triggers with `schtasks /run` over SSH. The VM then needs an auto-logon user (record that in `docs/env.md`).
+
 ### 7c. Pass criteria
 
 | Check | Pass |
@@ -227,18 +275,18 @@ done
 | Net profit, total trades and max drawdown **identical** across the runs | ✅ (determinism, NFR-001) |
 | Run time recorded | Baseline for NFR-002 |
 | One short optimisation (Moving Average, 2 parameters, about 20 passes) uses the local agents without errors | ✅ |
-| CPU stays below throttling and the VM stays responsive | Note only |
+| The Proxmox host isn't overloaded (other VMs aren't starving it of CPU) | Note only |
 
 Compare the runs by opening the three `.htm` reports. Once the T-051 gate evaluator exists, that's automated.
 
-**If it fails:** record the symptoms (crash, hang, results that don't match), then try 4 vCPU or more RAM, then try Parallels' *Performance* profile. If it's still unreliable, the fallback in ADR-0012 applies (an x64 machine or cloud VM for backtests) and needs a new ADR.
+**If it fails:** record the symptoms (crash, hang, results that don't match). Then check the CPU type is `host` (§1), give the VM more vCPU or RAM, and try again. If it's still unreliable, record it in a new ADR.
 
 ---
 
 ## 8. Snapshot
 
 When everything passes:
-1. Parallels: *Actions → Take Snapshot*, name it `T-001 verified <build>`.
+1. In Proxmox: *VM → Snapshots → Take Snapshot*, name it `t001-verified-build<NNNN>`. From the Proxmox shell, `qm snapshot <vmid> t001-verified-build<NNNN>` does the same.
 2. Zip `C:\MT5\DrForex-Dev` without `bases\` as the MT5 known-good copy.
 
 ---
@@ -249,13 +297,15 @@ Create `docs/env.md` with these facts:
 
 | Item | Value |
 |---|---|
-| Host | Apple M5, 24 GB, macOS version |
-| Hypervisor + version | |
-| Guest | Windows 11 ARM64 build |
-| VM resources | 6 vCPU / 12 GB / 160 GB |
+| Hypervisor | Proxmox VE version |
+| VM | VMID, CPU type, vCPU / RAM / disk, storage type |
+| Guest | Windows edition + build |
 | MT5 build | |
 | Install path | `C:\MT5\DrForex-Dev` (portable) |
-| Repo link method | symlink or robocopy fallback |
+| Repo clone | `C:\devprojects\trading-bot` (pull-only, push disabled) |
+| Repo link method | junctions (§3c) |
+| SSH | `drfx-vm`, key-only, firewall limited to the Mac |
+| Tester launch method | direct over SSH, or Scheduled Task fallback |
 | Broker server (demo) | |
 | EURUSD symbol name | |
 | Real-tick history starts | |
@@ -264,20 +314,20 @@ Create `docs/env.md` with these facts:
 | Determinism check | pass / fail |
 | Known issues | |
 
+Don't put the VM's IP addresses or the Windows username in `docs/env.md`. They stay in the Mac's `~/.ssh/config`.
+
 ---
 
-## 10. Claude Code on the VM, or not?
+## 10. Claude Code on the VM
 
-**Recommendation: don't install it in the VM for now. Use SSH from the Mac (§4) instead.**
+**Decision ([ADR-0016](../adr/0016-proxmox-vm-git-sync-ssh-only.md)): Claude Code is installed in the VM, but isn't used for this project.** Claude Code on the Mac does everything over `ssh drfx-vm`:
 
-| | SSH from Mac (recommended) | Claude Code inside the VM |
-|---|---|---|
-| Sessions | One Claude session with the full project context | Two sessions that don't share context; you'd hand off between them |
-| What Claude can do | Edit the repo on the Mac; compile, run tester configs and read reports over `ssh drfx-vm` | The same, locally |
-| Credentials footprint | Only an SSH key that the Mac holds | Your Anthropic login stored in a VM that also holds broker logins |
-| Setup | §4 (about 15 minutes) | Install Git for Windows + Claude Code, then log in |
-| Fails when | The VM is off or SSH is down | You're working on the Mac side |
+- one Claude session, with the full project context, in one place
+- the Mac is the only place where code is written, so the two clones can't drift apart
+- results are read from logs and reports, so they can be parsed
 
-Install Claude Code in the VM only if a task really needs **interactive work inside Windows**: driving the MT5 GUI, debugging the Strategy Tester visually, or long runs you want to manage from your phone via Remote Control. Even then, keep the repo on the Mac as the single source of truth.
+Because the VM also holds broker logins, keep its credentials to a minimum:
+- **GitHub:** the VM only needs to pull. If `gh` is logged in with a full-scope token, consider replacing it with a **fine-grained token** that has *Contents: read-only* on this one repository, or a read-only **deploy key**.
+- **Claude:** log out of Claude Desktop and Claude Code in the VM, or uninstall them, unless they're needed for another project.
 
-Once §4 and §5 pass, tell me and I'll take over the compile and backtest loop over SSH.
+Once §4 and §5 work, tell me and I'll take over the compile and backtest loop over SSH.

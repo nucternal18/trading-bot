@@ -17,7 +17,7 @@ The TRD owns **how**. Requirement IDs (`FR-*`, `NFR-*`) refer to the [PRD](PRD.m
 | Unit tests | Custom MQL5 test runner script (`Scripts/DrForex/RunTests.mq5`) | — | No mature MQL5 test framework; small assertion lib is sufficient |
 | Offline tooling | Python + `uv`, pandas, pytest, pydantic | Python 3.12 | Gate evaluation, calibration scoring, v1.1 reporting — [ADR-0012](adr/0012-dev-environment-and-ci.md) |
 | Hosting (EA) | MetaQuotes built-in VPS | — | [ADR-0009](adr/0009-metaquotes-vps-hosting.md) |
-| Dev compile/backtest | Local Windows VM (Parallels/UTM/VMware) | Windows 11 | [ADR-0012](adr/0012-dev-environment-and-ci.md) |
+| Dev compile/backtest | Windows VM on the owner's Proxmox server (x86_64), driven over SSH | Windows (x64) | [ADR-0012](adr/0012-dev-environment-and-ci.md), [ADR-0016](adr/0016-proxmox-vm-git-sync-ssh-only.md) |
 | CI | GitHub Actions `windows-latest` + `ubuntu-latest` | — | Compile EA, run Python tests |
 | Email out (v1.1) | MT5 built-in SMTP (`SendMail`) | — | [ADR-0011](adr/0011-v1-1-email-reporting-pipeline.md) |
 | Report delivery (v1.1) | Resend API | Current | [ADR-0011](adr/0011-v1-1-email-reporting-pipeline.md) |
@@ -144,7 +144,7 @@ v1 controls:
 
 | Env | Where | Purpose |
 |---|---|---|
-| Local | Mac (editing) + Windows VM (MetaEditor, tester) | Development, unit tests, backtests |
+| Local | Mac (editing, only place code is written) + Proxmox Windows VM (pull-only clone, MetaEditor, tester; SSH from the Mac) | Development, unit tests, backtests |
 | CI | GitHub Actions | Compile EA (Windows), run MQL5 unit tests if headless-feasible (OQ4), Python tests, secret scan |
 | Demo | MetaQuotes VPS ← Ultima Markets demo + FTMO demo/free trial | Forward test |
 | Live-small | MetaQuotes VPS ← owner's live account, 0.25 % risk | First real money |
@@ -178,7 +178,7 @@ v1 controls:
 
 - OQ2/OQ3 — server timezone, symbol suffixes and EA rules for Ultima Markets and FTMO.
 - OQ4 — headless MetaEditor compile and MQL5 test execution in GitHub Actions.
-- OQ5 — Strategy Tester reliability under Windows ARM emulation.
+- OQ5 — Strategy Tester reliability and determinism on the Proxmox Windows VM, including when launched over SSH.
 - OQ6 — `SendMail` availability/limits on MetaQuotes VPS.
 - Historical news source for backtests (export from MQL5 Calendar via a live-terminal script vs third-party dataset) — licence/terms to check.
 - Cross-chart exposure coordination mechanism: terminal global variables vs counting open positions by magic-number prefix (prefer the latter — stateless).

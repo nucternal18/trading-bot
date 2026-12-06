@@ -1,6 +1,6 @@
 # Session Handoff
 
-**Last updated:** 2026-12-04
+**Last updated:** 2026-12-06
 **Read this first in a new session.** Then read [docs/discovery-notes.md](docs/discovery-notes.md) and [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md).
 
 ## 1. Where we are
@@ -12,16 +12,22 @@
 | Discovery interview | 18 decisions resolved with the owner (Adewoyin). Results in [docs/discovery-notes.md](docs/discovery-notes.md) |
 | Strategy extraction | Giovanni's rules quoted from the lesson transcripts in [docs/strategy-source-notes.md](docs/strategy-source-notes.md) |
 | Planning docs | PRD, TRD, ARCHITECTURE, BACKEND_SCHEMA, APP_FLOW, UI_UX_BRIEF, 15 ADRs, IMPLEMENTATION_PLAN, ROADMAP, README, CHANGELOG. Committed in `750cbe9` |
-| T-001 guide | [docs/setup/windows-vm-mt5.md](docs/setup/windows-vm-mt5.md): committed in `aec7ddc` |
+| T-001 guide | [docs/setup/windows-vm-mt5.md](docs/setup/windows-vm-mt5.md). Rewritten 2026-12-06 for the Proxmox VM ([ADR-0016](docs/adr/0016-proxmox-vm-git-sync-ssh-only.md)); **not committed yet** |
 | Repo | `main` only, pushed to `origin` = `github.com/nucternal18/trading-bot`. The owner renamed the README title to `trading-bot` in `4dfe132`. The local folder is still `drforex-trading-bot` |
 
-**In progress:** T-001, which the owner is doing manually by following the guide. **Nothing is installed yet**: the Mac (Apple M5, 24 GB RAM) has no hypervisor.
+**In progress:** T-001. **The plan changed on 2026-12-06 ([ADR-0016](docs/adr/0016-proxmox-vm-git-sync-ssh-only.md)):** the VM runs on the owner's **Proxmox server (x86_64)**, not Parallels on the Mac.
+
+What the owner has done so far in the VM:
+- installed git and `gh`, and cloned the repo to `C:\devprojects\trading-bot`
+- installed Claude Desktop and Claude Code (not used for this project)
+- installed MT5. The installer used its default folder; the owner moved only the `.lnk` shortcuts into `C:\MT5\DrForex-Dev`, so guide §2a (copying the real install folder) is still to do
+- **SSH isn't set up yet:** `ssh drfx-vm` doesn't resolve on the Mac.
 
 ## 2. Next actions (in order)
 
-1. **Owner:** follow [docs/setup/windows-vm-mt5.md](docs/setup/windows-vm-mt5.md) up to §4–§5. That means the Parallels VM, MT5 in portable mode, the symlinked `mql5/`, and SSH reachable as `ssh drfx-vm`.
-2. **Claude:** once `ssh drfx-vm "hostname"` works, take over §5 (remote compile) and §7 (run the 3× determinism backtest from the Mac). Then fill in `docs/env.md` (§9 template) and close OQ5.
-3. **Claude:** T-002. Create the repo layout from [ARCHITECTURE.md §3](ARCHITECTURE.md#3-directory-structure), `schemas/journal_row.v1.json` (fields per [BACKEND_SCHEMA §2.6](docs/BACKEND_SCHEMA.md)) and `config/licence.example.json`.
+1. **Owner:** follow the guide from §1 (check the Proxmox VM settings, especially CPU type `host`) through §4: the MT5 portable install, the pull-only clone plus junctions, and SSH reachable as `ssh drfx-vm`.
+2. **Claude:** once `ssh drfx-vm "hostname"` works, take over §5 (remote compile, then push → pull → compile end to end) and §7 (the 3× determinism backtest from the Mac). Then fill in `docs/env.md` (§9 template) and close OQ5. Watch for the unverified risk in §7b: a tester launched over SSH may not run, and the fallback is a Scheduled Task.
+3. **Claude:** T-002. Create the repo layout from [ARCHITECTURE.md §3](ARCHITECTURE.md#3-directory-structure), `schemas/journal_row.v1.json` (fields per [BACKEND_SCHEMA §2.6](docs/BACKEND_SCHEMA.md)) and `config/licence.example.json`. Following ADR-0016, also add a `.gitattributes` (line endings and encoding for `*.mq5`/`*.mqh`) and make `.gitignore` cover `*.ex5`.
 4. **Claude:** T-003 (MQL5 assertion library + `RunTests.mq5`) and T-004 (Python `tools/` with uv).
 5. **Owner, in parallel:** T-007 (Ultima Markets demo + FTMO free trial; record server timezone, symbol suffixes, how far back tick history goes) and T-056 (book Giovanni's Elliott Wave session).
 6. **Before any feature work:** recreate a `staging` branch from `main`. The planned flow is feature branch → `staging` → `main`.
@@ -54,18 +60,20 @@
 |---|---|
 | Host | macOS, Apple M5 (arm64), 10 cores, 24 GB RAM |
 | Repo path | `/Users/nucternal/DevProjects/drforex-trading-bot` |
-| Planned VM | Parallels, Windows 11 ARM, 6 vCPU / 12 GB / 160 GB |
-| Planned MT5 path | `C:\MT5\DrForex-Dev` (portable, `/portable` flag) |
-| Planned SSH alias | `drfx-vm` (key `~/.ssh/drfx_vm`, key-only, subnet-restricted) |
+| VM | Windows on the owner's **Proxmox** server, **x86_64** (MT5 runs natively). Resources aren't recorded yet |
+| VM repo clone | `C:\devprojects\trading-bot`, a **pull-only** mirror (push disabled, fast-forward only) |
+| MT5 path | `C:\MT5\DrForex-Dev` (portable, `/portable` flag). The repo's `mql5/` folders are junctioned in |
+| Planned SSH alias | `drfx-vm` (key `~/.ssh/drfx_vm`, key-only, firewall limited to the Mac's LAN IP) |
 | Reference broker | Ultima Markets (demo only on the dev VM) |
 | Prop firm | FTMO |
 
 ## 5. Working agreements
 
-- **Claude doesn't install itself in the VM.** It drives the VM over SSH from the Mac (guide §10).
+- **The Mac is the only place code is written** (agreed 2026-12-06). The VM clone only pulls, compiles and backtests. Code reaches the VM as Mac → `git push` → VM `git pull --ff-only`, so compiling in the VM needs a pushed commit on a feature branch.
+- **SSH is the only way Claude works with the VM** (owner's decision, 2026-12-06). Claude Code is installed in the VM but isn't used for this project (guide §10).
 - **Commit only when the owner asks.** Use Conventional Commits and end commit messages with the attribution line the harness provides.
 - **Discovery rules still apply:** no invented facts. Anything unconfirmed goes under Assumptions or Open Questions in the relevant doc.
-- **New decisions go in a new ADR** under `docs/adr/` (next number: **0016**) plus a row in [DECISIONS.md](DECISIONS.md).
+- **New decisions go in a new ADR** under `docs/adr/` (next number: **0017**) plus a row in [DECISIONS.md](DECISIONS.md).
 - **Keep requirement IDs traceable:** a new task references FR-/NFR- IDs, and the traceability matrix in the implementation plan gets updated.
 - **Only demo credentials on the dev VM.** Licence whitelists and account numbers are never committed.
 
@@ -77,7 +85,7 @@
 | OQ2 | Ultima Markets: regulator, tick depth, server timezone, suffixes | T-032, T-050 |
 | OQ3 | FTMO EA rules, how daily loss is calculated | T-061 |
 | OQ4 | Headless MetaEditor compile in GitHub Actions | T-005/T-006 |
-| OQ5 | MT5 Strategy Tester reliability on Windows ARM | **T-001 (now)** |
+| OQ5 | MT5 Strategy Tester reliability and determinism on the Proxmox VM, including when launched over SSH (the ARM concern no longer applies) | **T-001 (now)** |
 | OQ6 | `SendMail` from the MetaQuotes VPS | v1.1 |
 | OQ7 | At least 100 EURUSD trades between 2020 and 2026? | T-055 |
 | OQ8 | Is "Simo" in the meeting notes Simona? | — |
@@ -86,4 +94,4 @@
 
 ## 7. Uncommitted changes
 
-None. Everything is committed and pushed to `origin/main`. Latest content commit: `aec7ddc` (T-001 guide + this handoff).
+Not committed yet (2026-12-06): the T-001 guide rewrite, the new `docs/adr/0016-proxmox-vm-git-sync-ssh-only.md`, and updates to DECISIONS.md, ADR-0012, discovery-notes (A10, OQ5), TRD, IMPLEMENTATION_PLAN (T-001, R7), ARCHITECTURE and this handoff. Waiting for the owner to say to commit.

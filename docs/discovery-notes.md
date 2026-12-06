@@ -63,7 +63,7 @@
 - Phase 3: replace email transport with an authenticated ingestion API (shared with licence server).
 
 ### Dev environment & delivery
-- Code on macOS (Claude Code); compile/backtest on a **locally hosted Windows VM**.
+- Code on macOS (Claude Code); compile/backtest on a **self-hosted Windows VM** (Proxmox, x86_64), driven from the Mac over SSH ([ADR-0016](adr/0016-proxmox-vm-git-sync-ssh-only.md)).
 - Strategy logic in pure, terminal-independent MQL5 classes with a unit-test runner; Strategy Tester for integration/acceptance.
 - GitHub Actions Windows runner compiles (spike first). Branches: `main` ← `staging` ← feature branches.
 - Release: tagged builds per whitelist (whitelist = CI secret).
@@ -101,7 +101,7 @@
 - A7. SL buffer default = current spread + 2 pips (input).
 - A8. Mode-B limit price default = most recent M15 higher low; alternative = 50 % of last M15 leg (input).
 - A9. 1.5 % return target is **monthly**.
-- A10. Adewoyin's Mac may be Apple Silicon → Windows 11 ARM VM with MT5 under x64 emulation.
+- A10. ~~Adewoyin's Mac may be Apple Silicon → Windows 11 ARM VM with MT5 under x64 emulation.~~ *Superseded 2026-12-06:* the dev VM runs on the owner's Proxmox server (x86_64), so there's no emulation ([ADR-0016](adr/0016-proxmox-vm-git-sync-ssh-only.md)).
 - A11. MQL5 economic-calendar functions are unavailable in the Strategy Tester; backtests need an exported historical news file.
 - A12. Files written on the MetaQuotes VPS are not retrievable by the user; data must be pushed out by the EA.
 - A13. Offline tooling (gate evaluation, calibration scoring, v1.1 reports) is written in Python managed with `uv`.
@@ -112,7 +112,7 @@
 - OQ2. **Ultima Markets:** regulatory entity serving UK/Italy clients; real-tick history quality/depth back to 2020; server timezone; symbol suffixes; account type (hedging/netting); commission model.
 - OQ3. **FTMO:** current rules for EAs (allowed behaviours, news-trading restrictions, weekend holding, minimum trading days); FTMO MT5 server timezone.
 - OQ4. Can MetaEditor compile headless on a GitHub Actions Windows runner? (spike)
-- OQ5. Does MT5 under Windows ARM emulation run the Strategy Tester reliably for 6-year real-tick runs?
+- OQ5. Does the MT5 Strategy Tester run reliably and deterministically on the Proxmox Windows VM for 6-year real-tick runs, including when launched over SSH? *(Narrowed 2026-12-06: the VM is x86_64, so the ARM-emulation concern no longer applies.)*
 - OQ6. Does MT5 `SendMail` work from the MetaQuotes VPS, and what are its body-size limits? (v1.1)
 - OQ7. Does EURUSD alone yield ≥ 100 qualifying trades 2020–2026? If not: pool symbols or extend history.
 - OQ8. Is "Simo" in the team meeting notes Simona (the student)?

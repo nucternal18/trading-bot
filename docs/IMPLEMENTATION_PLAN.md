@@ -24,7 +24,7 @@ Capacity: one developer at about 15 hours a week. Size: **S** ≤ 4 h, **M** ≈
 ### M0 Foundations
 | Task ID | Description | FR/NFR refs | Depends on | Size | Definition of Done |
 |---|---|---|---|---|---|
-| T-001 | Set up the Windows VM, install MT5 (pin the build), link the repo's `mql5/` into the terminal data folder; test Strategy Tester stability under emulation if on ARM | NFR-002 | — | M | 1-year EURUSD real-tick test of a sample EA runs; build number noted in `docs/env.md` |
+| T-001 | Set up the Windows VM (Proxmox, x86_64), install MT5 portable (pin the build), junction the VM's pull-only clone `mql5/` into the terminal data folder, SSH from the Mac; test Strategy Tester stability and determinism ([guide](setup/windows-vm-mt5.md), ADR-0016) | NFR-002 | — | M | 1-year EURUSD real-tick test of a sample EA runs; build number noted in `docs/env.md` |
 | T-002 | Repo layout per ARCHITECTURE §3; `.gitignore` (licence, generated files, `.ex5`, tester output); `schemas/journal_row.v1.json`; `config/licence.example.json` | NFR-005 | — | S | Tree matches; nothing sensitive tracked |
 | T-003 | MQL5 assertion library and `RunTests.mq5` runner (CSV fixture loader, pass/fail summary, non-zero result flag) | NFR-008 | T-001 | M | Sample tests pass/fail correctly |
 | T-004 | Python `tools/` project (uv, ruff, pytest, pydantic `JournalRow` model generated from the schema) | NFR-008 | T-002 | S | `uv run pytest` green in CI |
@@ -173,7 +173,7 @@ Giovanni-dependent nodes (T-016, T-027, T-053, T-056, T-064) are the schedule ri
 | R4 | Too few trades on EURUSD (< 100) | Med | Med | T-055 pooled-symbol or extended-history decision |
 | R5 | Giovanni availability delays calibration | High | Med | Batch labelling sessions; Simona labels first pass |
 | R6 | Broker timezone/DST mismatch → wrong session trades | Low | High | Clock tests across DST; live offset self-check |
-| R7 | MT5 under ARM emulation unstable; CI compile infeasible | Med | Low | Early spikes T-001/T-005; fallback: local compile + log |
+| R7 | Strategy Tester unreliable when launched over SSH; CI compile infeasible | Med | Low | Early spikes T-001/T-005; fallback: Scheduled Task launch, local compile + log |
 | R8 | FTMO rule breach (daily loss computation differs) | Low | High | T-061 checklist; guard margins below FTMO limits |
 | R9 | EA leak before Phase 3 | Low | Med | Whitelist + expiry + build IDs |
 | R10 | Regulatory exposure (UK/Italy) | Low (v1 free) | High | ADR-0015 posture; legal gate before Phase 3 |
