@@ -3,7 +3,8 @@
 * text=auto eol=lf
 
 # MQL5 sources are written on the Mac as UTF-8 with LF line endings.
-# Unverified: MetaEditor builds handle UTF-8/LF without issue. Confirm in T-001 §5.
+# Verified 2026-12-06 (T-001 §5): MetaEditor compiles UTF-8 without a BOM, with LF line
+# endings and non-ASCII text, and leaves the file unchanged.
 *.mq5 text eol=lf diff=cpp
 *.mqh text eol=lf diff=cpp
 
