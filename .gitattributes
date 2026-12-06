@@ -1,0 +1,25 @@
+# Line endings are decided here, not by core.autocrlf (ADR-0016).
+# The repo stores LF. The VM clone sets core.autocrlf=false and checks out LF.
+* text=auto eol=lf
+
+# MQL5 sources are written on the Mac as UTF-8 with LF line endings.
+# Unverified: MetaEditor builds handle UTF-8/LF without issue. Confirm in T-001 §5.
+*.mq5 text eol=lf diff=cpp
+*.mqh text eol=lf diff=cpp
+
+# MT5 tester configs and presets: encoding and line endings not yet confirmed
+# (T-050). Store them byte for byte until then.
+*.ini -text
+*.set -text
+
+# Windows scripts run in the VM
+*.ps1 text eol=crlf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Binary
+*.ex5 binary
+*.ex4 binary
+*.png binary
+*.jpg binary
+*.zip binary

@@ -1,0 +1,182 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/nucternal18/trading-bot/schemas/journal_row.v1.json",
+  "title": "JournalRow v1",
+  "description": "One row of the EA journal CSV (MQL5/Files/DrForex/journal_<login>_<symbol>.csv) and of the v1.1 email payload. This is the contract between the MQL5 writer and the Python reader (BACKEND_SCHEMA §2.6, TRD §5). Additive changes keep version 1; breaking changes create journal_row.v2.json.",
+  "x-csv": {
+    "encoding": "UTF-8",
+    "delimiter": ",",
+    "header": true,
+    "null": "empty field",
+    "server_time_format": "YYYY-MM-DDTHH:MM:SS (broker server time, no offset)",
+    "utc_time_format": "YYYY-MM-DDTHH:MM:SSZ",
+    "columns": [
+      "schema_version", "build_id", "account_login", "server", "mode",
+      "event_time", "event_time_utc", "event",
+      "setup_id", "symbol", "direction",
+      "p1_price", "p1_time", "p2_price", "p2_time", "p3_price", "p3_time", "p4_price", "p4_time",
+      "reanchor_count",
+      "fib_0", "fib_1", "fib_05", "fib_071", "fib_0786", "fib_0886", "tp1", "tp2", "tp3",
+      "zone_touch_time", "retr_time_ratio", "retr_max_body_atr", "retr_counter_swings", "retr_grade",
+      "shift_confirm_time",
+      "ew_verdict", "ew_context", "ew_rule1", "ew_rule2", "ew_rule3", "ew_rule4", "ew_rule5",
+      "entry_mode", "ticket", "entry_price", "sl", "tp", "volume", "risk_pct", "planned_rr",
+      "close_reason", "result_r", "pnl_account_ccy",
+      "reason_code", "spread_points", "equity_before"
+    ]
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "$defs": {
+    "serverTime": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}$"
+    },
+    "nullableServerTime": {
+      "anyOf": [{ "$ref": "#/$defs/serverTime" }, { "type": "null" }]
+    },
+    "price": { "type": "number", "exclusiveMinimum": 0 },
+    "nullablePrice": { "type": ["number", "null"], "exclusiveMinimum": 0 },
+    "ewRule": { "enum": ["PASS", "FAIL", "NA", null] }
+  },
+  "properties": {
+    "schema_version": { "const": 1 },
+    "build_id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Identifies the licensed build, so a leaked build can be traced (ADR-0008)."
+    },
+    "account_login": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "PERSONAL DATA (BACKEND_SCHEMA §5). Never commit real values."
+    },
+    "server": { "type": "string", "minLength": 1, "description": "Broker server name." },
+    "mode": { "enum": ["LIVE", "DEMO", "TESTER"] },
+    "event_time": { "$ref": "#/$defs/serverTime" },
+    "event_time_utc": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$"
+    },
+    "event": {
+      "description": "Lifecycle event (APP_FLOW §2). RECOVERED is written after a restart (APP_FLOW §4.2).",
+      "enum": [
+        "DETECTED", "ZONE_TOUCH", "GRADED", "CONFIRMED", "OPENED", "PARTIAL",
+        "CLOSED", "REJECTED", "INVALIDATED", "EXPIRED", "RECOVERED"
+      ]
+    },
+    "setup_id": {
+      "type": "string",
+      "pattern": "^\\d+-[^-\\s]+-\\d+$",
+      "description": "<login>-<symbol>-<h2 bar time as Unix seconds>. Stable across restarts (BACKEND_SCHEMA §2.3)."
+    },
+    "symbol": { "type": "string", "minLength": 1, "description": "Includes the broker suffix." },
+    "direction": { "enum": ["LONG", "SHORT"] },
+
+    "p1_price": { "$ref": "#/$defs/price", "description": "LONG: L1. SHORT: H1 (Types.mqh STrend.p1)." },
+    "p1_time": { "$ref": "#/$defs/serverTime" },
+    "p2_price": { "$ref": "#/$defs/price", "description": "LONG: H1. SHORT: L1." },
+    "p2_time": { "$ref": "#/$defs/serverTime" },
+    "p3_price": { "$ref": "#/$defs/price", "description": "LONG: L2. SHORT: H2. Fib 1 anchor." },
+    "p3_time": { "$ref": "#/$defs/serverTime" },
+    "p4_price": { "$ref": "#/$defs/price", "description": "LONG: H2. SHORT: L2. Fib 0 anchor." },
+    "p4_time": { "$ref": "#/$defs/serverTime" },
+    "reanchor_count": { "type": "integer", "minimum": 0 },
+
+    "fib_0": { "$ref": "#/$defs/price" },
+    "fib_1": { "$ref": "#/$defs/price" },
+    "fib_05": { "$ref": "#/$defs/price", "description": "Entry cap: no entry beyond this level (ADR-0005)." },
+    "fib_071": { "$ref": "#/$defs/price" },
+    "fib_0786": { "$ref": "#/$defs/price" },
+    "fib_0886": { "$ref": "#/$defs/price" },
+    "tp1": { "$ref": "#/$defs/price", "description": "Fib 0." },
+    "tp2": { "$ref": "#/$defs/price", "description": "Fib -0.27 extension." },
+    "tp3": { "$ref": "#/$defs/price", "description": "Fib -0.618 extension." },
+
+    "zone_touch_time": { "$ref": "#/$defs/nullableServerTime", "description": "First M15 body overlap with 0.71-0.886 (assumption A1)." },
+    "retr_time_ratio": { "type": ["number", "null"], "minimum": 0 },
+    "retr_max_body_atr": { "type": ["number", "null"], "minimum": 0 },
+    "retr_counter_swings": { "type": ["integer", "null"], "minimum": 0 },
+    "retr_grade": { "enum": ["PENDING", "SLOW", "FAST", null] },
+    "shift_confirm_time": { "$ref": "#/$defs/nullableServerTime" },
+
+    "ew_verdict": { "enum": ["PASS", "FAIL", "UNKNOWN", null], "description": "Shadow only in v1 (ADR-0006)." },
+    "ew_context": { "type": ["string", "null"], "description": "For example W4->W5, C or UNKNOWN." },
+    "ew_rule1": { "$ref": "#/$defs/ewRule" },
+    "ew_rule2": { "$ref": "#/$defs/ewRule" },
+    "ew_rule3": { "$ref": "#/$defs/ewRule" },
+    "ew_rule4": { "$ref": "#/$defs/ewRule" },
+    "ew_rule5": { "$ref": "#/$defs/ewRule" },
+
+    "entry_mode": { "enum": ["A_MARKET", "B_LIMIT", null] },
+    "ticket": { "type": ["integer", "null"], "minimum": 1 },
+    "entry_price": { "$ref": "#/$defs/nullablePrice" },
+    "sl": { "$ref": "#/$defs/nullablePrice" },
+    "tp": { "$ref": "#/$defs/nullablePrice" },
+    "volume": { "type": ["number", "null"], "exclusiveMinimum": 0 },
+    "risk_pct": { "type": ["number", "null"], "exclusiveMinimum": 0, "maximum": 2 },
+    "planned_rr": { "type": ["number", "null"], "exclusiveMinimum": 0 },
+
+    "close_reason": { "enum": ["TP1", "TP2", "TP3", "SL", "BE", "FRIDAY_CUTOFF", "GUARD", "MANUAL", null] },
+    "result_r": { "type": ["number", "null"] },
+    "pnl_account_ccy": { "type": ["number", "null"], "description": "Includes commission and swap." },
+
+    "reason_code": {
+      "description": "TRD §7 reason codes.",
+      "enum": [
+        "trend_invalid", "retracement_fast", "beyond_fib1", "no_zone_touch", "beyond_entry_cap",
+        "rr_below_min", "outside_session", "day_blocked", "news_block", "spread_too_wide",
+        "exposure_limit", "daily_guard", "overall_guard", "licence_invalid", "broker_reject",
+        "ew_fail", null
+      ]
+    },
+    "spread_points": { "type": ["integer", "null"], "minimum": 0 },
+    "equity_before": { "type": ["number", "null"], "description": "SENSITIVE: balance information." }
+  },
+  "required": [
+    "schema_version", "build_id", "account_login", "server", "mode",
+    "event_time", "event_time_utc", "event",
+    "setup_id", "symbol", "direction",
+    "p1_price", "p1_time", "p2_price", "p2_time", "p3_price", "p3_time", "p4_price", "p4_time",
+    "reanchor_count",
+    "fib_0", "fib_1", "fib_05", "fib_071", "fib_0786", "fib_0886", "tp1", "tp2", "tp3",
+    "zone_touch_time", "retr_time_ratio", "retr_max_body_atr", "retr_counter_swings", "retr_grade",
+    "shift_confirm_time",
+    "ew_verdict", "ew_context", "ew_rule1", "ew_rule2", "ew_rule3", "ew_rule4", "ew_rule5",
+    "entry_mode", "ticket", "entry_price", "sl", "tp", "volume", "risk_pct", "planned_rr",
+    "close_reason", "result_r", "pnl_account_ccy",
+    "reason_code", "spread_points", "equity_before"
+  ],
+  "allOf": [
+    {
+      "if": { "properties": { "event": { "const": "OPENED" } } },
+      "then": {
+        "properties": {
+          "entry_mode": { "not": { "const": null } },
+          "ticket": { "type": "integer" },
+          "entry_price": { "type": "number" },
+          "sl": { "type": "number" },
+          "tp": { "type": "number" },
+          "volume": { "type": "number" },
+          "risk_pct": { "type": "number" },
+          "planned_rr": { "type": "number" }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "event": { "const": "CLOSED" } } },
+      "then": {
+        "properties": {
+          "ticket": { "type": "integer" },
+          "close_reason": { "not": { "const": null } },
+          "result_r": { "type": "number" },
+          "pnl_account_ccy": { "type": "number" }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "event": { "enum": ["REJECTED", "INVALIDATED"] } } },
+      "then": { "properties": { "reason_code": { "not": { "const": null } } } }
+    }
+  ]
+}

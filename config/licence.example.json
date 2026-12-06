@@ -1,0 +1,7 @@
+{
+  "$comment": "Example only. The real file is config/licence.json (gitignored) or a CI secret. It holds account numbers, which are personal data (BACKEND_SCHEMA §2.11, ADR-0008). The values below are fake.",
+  "build_id": "example-build-0001",
+  "accounts": [10000001, 10000002],
+  "servers": ["ExampleBroker-Demo"],
+  "expires_at": "2027-06-30"
+}

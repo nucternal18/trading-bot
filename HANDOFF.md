@@ -12,7 +12,8 @@
 | Discovery interview | 18 decisions resolved with the owner (Adewoyin). Results in [docs/discovery-notes.md](docs/discovery-notes.md) |
 | Strategy extraction | Giovanni's rules quoted from the lesson transcripts in [docs/strategy-source-notes.md](docs/strategy-source-notes.md) |
 | Planning docs | PRD, TRD, ARCHITECTURE, BACKEND_SCHEMA, APP_FLOW, UI_UX_BRIEF, 15 ADRs, IMPLEMENTATION_PLAN, ROADMAP, README, CHANGELOG. Committed in `750cbe9` |
-| T-001 guide | [docs/setup/windows-vm-mt5.md](docs/setup/windows-vm-mt5.md). Rewritten 2026-12-06 for the Proxmox VM ([ADR-0016](docs/adr/0016-proxmox-vm-git-sync-ssh-only.md)); **not committed yet** |
+| T-001 guide | [docs/setup/windows-vm-mt5.md](docs/setup/windows-vm-mt5.md). Rewritten 2026-12-06 for the Proxmox VM ([ADR-0016](docs/adr/0016-proxmox-vm-git-sync-ssh-only.md)) |
+| T-002 | Repo layout, `schemas/journal_row.v1.json`, `config/licence.example.json`, `.gitattributes` (2026-12-06). Schema checked with `jsonschema` against valid and invalid sample rows. See the draft decisions in §3 |
 | Repo | `main` only, pushed to `origin` = `github.com/nucternal18/trading-bot`. The owner renamed the README title to `trading-bot` in `4dfe132`. The local folder is still `drforex-trading-bot` |
 
 **In progress:** T-001. **The plan changed on 2026-12-06 ([ADR-0016](docs/adr/0016-proxmox-vm-git-sync-ssh-only.md)):** the VM runs on the owner's **Proxmox server (x86_64)**, not Parallels on the Mac.
@@ -27,10 +28,10 @@ What the owner has done so far in the VM:
 
 1. **Owner:** follow the guide from §1 (check the Proxmox VM settings, especially CPU type `host`) through §4: the MT5 portable install, the pull-only clone plus junctions, and SSH reachable as `ssh drfx-vm`.
 2. **Claude:** once `ssh drfx-vm "hostname"` works, take over §5 (remote compile, then push → pull → compile end to end) and §7 (the 3× determinism backtest from the Mac). Then fill in `docs/env.md` (§9 template) and close OQ5. Watch for the unverified risk in §7b: a tester launched over SSH may not run, and the fallback is a Scheduled Task.
-3. **Claude:** T-002. Create the repo layout from [ARCHITECTURE.md §3](ARCHITECTURE.md#3-directory-structure), `schemas/journal_row.v1.json` (fields per [BACKEND_SCHEMA §2.6](docs/BACKEND_SCHEMA.md)) and `config/licence.example.json`. Following ADR-0016, also add a `.gitattributes` (line endings and encoding for `*.mq5`/`*.mqh`) and make `.gitignore` cover `*.ex5`.
+3. ~~**Claude:** T-002~~ done. `tools/` and `.github/workflows/` are left to T-004 and T-005.
 4. **Claude:** T-003 (MQL5 assertion library + `RunTests.mq5`) and T-004 (Python `tools/` with uv).
 5. **Owner, in parallel:** T-007 (Ultima Markets demo + FTMO free trial; record server timezone, symbol suffixes, how far back tick history goes) and T-056 (book Giovanni's Elliott Wave session).
-6. **Before any feature work:** recreate a `staging` branch from `main`. The planned flow is feature branch → `staging` → `main`.
+6. **Branches:** `staging` was recreated locally from `main` on 2026-12-06 but **not pushed**. The work is stacked: `staging` ← `docs/t001-proxmox-vm` ← `feat/t002-repo-layout`. The owner decides when to push and merge.
 
 ## 3. Key context a new session won't know
 
@@ -51,6 +52,13 @@ What the owner has done so far in the VM:
   - Entry: the conservative 2-highs-2-lows shift on M15. Mode A (market) is the default; mode B (limit) is selectable. No entry beyond the 0.5 level.
   - Exits and risk: SL below Fib 1, TP1 at Fib 0, 1% risk per trade.
   - Elliott Wave runs in **shadow mode only**.
+- **Journal schema draft decisions (T-002), to confirm:**
+  - The anchor columns are `p1..p4` (LONG: L1,H1,L2,H2; SHORT: H1,L1,H2,L2), following the `STrend` draft in BACKEND_SCHEMA §9, instead of `l1..h2`.
+  - `RECOVERED` was added to the event enum, following APP_FLOW §4.2.
+  - Times are written as `YYYY-MM-DDTHH:MM:SS` (server time) plus `event_time_utc` ending in `Z`. A null is an empty CSV field.
+  - `setup_id` = `<login>-<symbol>-<h2 unix seconds>`.
+  - **Gap:** guard trips (daily or overall halt) and restart recovery with no active setup have no row type yet, because `setup_id` is required. Decide this before T-0xx Journal.mqh.
+  - **Unverified:** that MetaEditor handles UTF-8 with LF line endings (`.gitattributes`). Check it at T-001 §5. `.ini` and `.set` files are stored as-is until T-050.
 - **Assumptions A1–A14** (in discovery-notes) are *unconfirmed*. A1 (body-touch) and A2 (exact M15 sequence) need Giovanni's sign-off (OQ9).
 - **Timeline correction:** the interview said "4–5 months to live". After sizing the tasks, that's the optimistic case; nominal is about 8 months. See [ROADMAP.md](ROADMAP.md).
 
@@ -94,4 +102,4 @@ What the owner has done so far in the VM:
 
 ## 7. Uncommitted changes
 
-Not committed yet (2026-12-06): the T-001 guide rewrite, the new `docs/adr/0016-proxmox-vm-git-sync-ssh-only.md`, and updates to DECISIONS.md, ADR-0012, discovery-notes (A10, OQ5), TRD, IMPLEMENTATION_PLAN (T-001, R7), ARCHITECTURE and this handoff. Waiting for the owner to say to commit.
+None. The ADR-0016 doc changes are committed on `docs/t001-proxmox-vm` (`b4a7b3c`), and T-002 is committed on `feat/t002-repo-layout`. Neither is pushed yet.
